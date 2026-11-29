@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Tailscale Host",
+  "overlay": { "kind": "dialog", "width": 560 },
+  "palette": [
+    {
+      "title": "Share this PC in Tailscale (SSH)",
+      "command": "mod.open",
+      "args": { "name": "tailscale-host" },
+      "words": "tailscale ssh phone host share expose открыть телефон"
+    }
+  ]
+}

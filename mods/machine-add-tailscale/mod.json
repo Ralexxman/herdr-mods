@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Add a machine",
+  "overlay": { "kind": "dialog", "width": 560 },
+  "palette": [
+    {
+      "title": "Add a machine (Tailscale)",
+      "command": "mod.open",
+      "args": { "name": "machine-add-tailscale" },
+      "words": "tailscale ssh remote host"
+    }
+  ]
+}
