@@ -4,7 +4,7 @@
 
 ## Состав
 
-- `mods/machine-add-tailscale/` — диалог **Add a machine** с автоматическим списком машин из `tailscale status --json`, поддержкой `tailscale ssh` (`--via`) и `--install`, а также хостами из `~/.ssh/config`. Windows-ПК без пароля: узнаёт имя пользователя из баннера sshd, отправляет свой SSH-ключ через Taildrop и ждёт, пока вход по ключу заработает.
+- `mods/machine-add-tailscale/` — диалог **Add a machine** с автоматическим списком машин из `tailscale status --json`, поддержкой `tailscale ssh` (`--via`) и `--install`, а также хостами из `~/.ssh/config`. Windows-ПК без пароля: узнаёт имя пользователя из баннера sshd, отправляет свой SSH-ключ через Taildrop и ждёт, пока вход по ключу заработает. Для машин с Tailscale SSH сам подбирает имя пользователя (поле «SSH user», запомненное, первое слово имени хоста, своё), а если политика просит подтверждение (check), открывает страницу входа в браузере и продолжает после неё.
 - `mods/tailscale-host/` — диалог **Доступ к этому ПК в Tailscale** (`Share this PC in Tailscale (SSH)`): проверяет Tailscale, OpenSSH Server, Firewall и `hc`, в один клик открывает порт 22 только для подсетей Tailscale (`100.64.0.0/10`), убирает ловушку `Match Group administrators` в `sshd_config`, показывает реквизиты подключения для телефона и добавляет SSH-ключи в `~/.ssh/authorized_keys`.
 - `mods/workspace-chrome-tailscale/` — клон `workspace-chrome`, в котором кнопка **Add machine** в нижней части боковой панели открывает `machine-add-tailscale`. На Windows принимает SSH-ключи, присланные через Taildrop в `Downloads` (файлы `herdr-ssh-*.pub` без метки загрузки из интернета).
 - `mods/claude-limits/` — индикатор лимитов Claude Code (`~/.claude/statusline-last.json`) для строки состояния.

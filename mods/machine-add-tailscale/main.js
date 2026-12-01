@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, writeTextFile, theme, props, closeOverlay, shared, setShared, window } from "herdr";
+import { hc, exec, home, appHome, readTextFile, writeTextFile, theme, props, closeOverlay, shared, setShared, window } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const shellArg = (target) => /^[a-z0-9_@%+=:,./-]+$/i.test(target) ? target : "'" + target.replace(/'/g, "'\\''") + "'";
@@ -81,6 +81,31 @@ async function ownPublicKey() {
   return read();
 }
 
+// One non-interactive `tailscale ssh user@host true`: "ok", "denied" (policy refuses that user),
+// { check: url } (Tailscale wants a browser confirmation) or { error }.
+async function tailscaleSshProbe(target) {
+  const win = window()?.platform === "windows";
+  const r = await (win
+    ? exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+      `${appHome().replace(/\\/g, "/")}/mods/machine-add-tailscale/ts-probe.ps1`, "-Target", target])
+    : exec("perl", ["-e", "alarm shift; exec @ARGV or exit 127", "8",
+      window()?.platform === "macos" ? "/Applications/Tailscale.app/Contents/MacOS/Tailscale" : "tailscale", "ssh", target, "true"])
+  ).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+  const text = `${r.stderr}\n${r.stdout}`;
+  const code = win ? Number(text.match(/exit=(\d+)/)?.[1] ?? 1) : r.code;
+  if (code === 0) return "ok";
+  if (/does not permit/i.test(text)) return "denied";
+  const url = text.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0];
+  if (url) return { check: url };
+  return { error: text.replace(/exit=\d+/, "").trim() || `tailscale ssh exited with ${code}` };
+}
+
+function openUrl(url) {
+  const p = window()?.platform;
+  if (p === "windows") return exec("rundll32.exe", ["url.dll,FileProtocolHandler", url]).catch(() => null);
+  return exec(p === "macos" ? "open" : "xdg-open", [url]).catch(() => null);
+}
+
 async function readTailscalePeers() {
   const res = await runTailscale(["status", "--json"]);
   if (!res) return { status: "missing", peers: [] };
@@ -121,6 +146,7 @@ export default class MachineAddTailscale extends View {
     this.state = {}; // key -> "adding" | error text
     this.commands = {}; // key -> terminal command to copy on auth/host_key failure
     this.pending = new Map(); // key -> { name, target }
+    this.probing = new Set(); // peer keys whose Tailscale SSH user is being found
     this.refreshing = false;
 
     this.tsUser = typeof shared("tailscale.sshUser") === "string" ? shared("tailscale.sshUser") : "";
@@ -227,13 +253,7 @@ export default class MachineAddTailscale extends View {
     const user = this.tsUser.trim();
     const target = user ? `${user}@${host}` : host;
     if (p.tailscaleSsh) {
-      const via = `tailscale ssh ${target}`;
-      this.runAdd(p.key, {
-        hcArgs: ["machine", "add", "--via", via, "--name", machineName, "--install", "--json"],
-        copyCmd: `hc machine add --via ${shellArg(via)} --name ${shellArg(machineName)} --install`,
-        candidates: [target, machineName, ...this.peerCandidates(p)],
-        name: p.name,
-      }, cx);
+      this.pairTailscaleSsh(p, host, machineName, cx);
     } else if (/^windows$/i.test(p.os)) {
       this.pairWindows(p, host, machineName, cx);
     } else {
@@ -244,6 +264,66 @@ export default class MachineAddTailscale extends View {
         name: p.name,
       }, cx);
     }
+  }
+
+  // Tailscale SSH needs the remote account name, which Tailscale doesn't tell us: try the typed
+  // one, the one that worked before, the hostname's first word (Linux installers name hosts
+  // `<user>-<model>`) and ours. Policy refuses a wrong name at once; "check" wants a browser.
+  pairTailscaleSsh(p, host, machineName, cx) {
+    const key = p.key;
+    if (this.state[key] === "adding" || this.probing.has(key)) return;
+    this.probing.add(key);
+    this.state[key] = "adding";
+    cx.notify();
+    const remembered = shared(`tailscale.sshUser.${p.name}`);
+    const users = [...new Set([
+      this.tsUser.trim(),
+      typeof remembered === "string" ? remembered : "",
+      p.name.split(/[-.\s]/)[0].toLowerCase(),
+      home().replace(/[\\/]+$/, "").split(/[\\/]/).pop(),
+    ].filter((u) => /^[a-z_][a-z0-9._-]*$/i.test(u ?? "") && u !== "root"))];
+    const add = (user) => {
+      setShared(`tailscale.sshUser.${p.name}`, user);
+      delete this.state[key];
+      const via = `tailscale ssh ${user}@${host}`;
+      this.runAdd(key, {
+        hcArgs: ["machine", "add", "--via", via, "--name", machineName, "--install", "--json"],
+        copyCmd: `hc machine add --via ${shellArg(via)} --name ${shellArg(machineName)} --install`,
+        candidates: [`${user}@${host}`, machineName, ...this.peerCandidates(p)],
+        name: p.name,
+      }, cx);
+    };
+    cx.spawn(async (cx) => {
+      try { await this.probeUsers(p, host, users, add, cx); } finally { this.probing.delete(key); }
+    });
+  }
+
+  async probeUsers(p, host, users, add, cx) {
+    const key = p.key;
+    for (const user of users) {
+      let res = await tailscaleSshProbe(`${user}@${host}`);
+      if (res === "denied") continue;
+      if (res?.check) {
+        openUrl(res.check);
+        this.state[key] = `Tailscale просит подтвердить вход на ${p.name} как ${user}: страница открыта в браузере. Подключение продолжится само.`;
+        this.commands[key] = res.check;
+        cx.notify();
+        for (let i = 0; i < 40 && res?.check; i++) {
+          await new Promise((r) => cx.timer.after(3000, r));
+          res = await tailscaleSshProbe(`${user}@${host}`);
+        }
+        if (res?.check) {
+          this.state[key] = `Вход на ${p.name} так и не подтвердили в браузере. Нажмите на машину ещё раз.`;
+          return cx.notify();
+        }
+        this.state[key] = "adding";
+      }
+      if (res === "ok") return add(user);
+      this.state[key] = `Не удалось войти на ${p.name} как ${user}: ${res?.error ?? res}`;
+      return cx.notify();
+    }
+    this.state[key] = `Tailscale не пускает на ${p.name} ни под одним из имён (${users.join(", ")}). Впишите имя пользователя на ${p.name} в поле «SSH user» и нажмите ещё раз.`;
+    cx.notify();
   }
 
   // Windows has no Tailscale SSH: learn the account from the host's sshd banner, Taildrop our
