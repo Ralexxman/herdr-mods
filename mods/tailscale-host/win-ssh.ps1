@@ -2,7 +2,8 @@ param(
   [ValidateSet("status", "enable", "disable", "elevated-enable", "elevated-disable")]
   [string]$Action = "status",
   [string]$ResultPath = "",
-  [string]$JobPath = ""
+  [string]$JobPath = "",
+  [string]$User = $env:USERNAME
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,6 +14,29 @@ $DefaultResultPath = Join-Path $StateDir "tailscale-host-result.json"
 $DefaultJobPath = Join-Path $StateDir "tailscale-host-job.json"
 if (-not $ResultPath) { $ResultPath = $DefaultResultPath }
 if (-not $JobPath) { $JobPath = $DefaultJobPath }
+$CfgPath = Join-Path $env:ProgramData "ssh\sshd_config"
+# Shown before login to tailnet peers, so another Herdr learns which account to use (Tailscale names the PC, not the user).
+$BannerPath = Join-Path $env:ProgramData "ssh\herdr-banner.txt"
+$BannerLine = "Banner " + ($BannerPath -replace '\\', '/')
+
+function Test-HerdrBanner {
+  try {
+    $text = Get-Content -LiteralPath $BannerPath -Raw -ErrorAction Stop
+    $cfg = Get-Content -LiteralPath $CfgPath -ErrorAction Stop
+    return ($text -match "herdr-user=$([regex]::Escape($env:USERNAME))\b") -and [bool]($cfg | Where-Object { $_.Trim() -eq $BannerLine })
+  } catch { return $false }
+}
+
+function Set-HerdrBanner {
+  "herdr-user=$User`r`n" | Set-Content -LiteralPath $BannerPath -Encoding ASCII
+  $lines = @(Get-Content -LiteralPath $CfgPath)
+  if ($lines | Where-Object { $_.Trim() -eq $BannerLine }) { return $false }
+  $kept = $lines | Where-Object { $_ -notmatch '^\s*Banner\s' }
+  # Global options must come before any Match block, so the line goes first.
+  # No BOM: sshd would read it as part of the first option name.
+  [System.IO.File]::WriteAllText($CfgPath, ((@($BannerLine) + $kept) -join "`r`n") + "`r`n")
+  return $true
+}
 
 function Find-SshdPath {
   $candidates = @(
@@ -213,6 +237,7 @@ function Get-TailscaleSshStatus {
     firewallTailscale = $fw.Tailscale
     firewallBroad = $fw.Broad
     adminAuthKeysTrap = $adminTrap
+    bannerOk = Test-HerdrBanner
     hcAvailable = [bool]$hcPath
     hcPath = $hcPath
     installing = $jobState.Installing
@@ -261,7 +286,8 @@ function Invoke-ElevatedAction([string]$SubAction, [int]$FastWaitMs = 20000) {
     "-File", (& $q $ScriptSelf),
     "-Action", $SubAction,
     "-ResultPath", (& $q $ResultPath),
-    "-JobPath", (& $q $JobPath)
+    "-JobPath", (& $q $JobPath),
+    "-User", (& $q $env:USERNAME)
   )
 
   try {
@@ -350,12 +376,13 @@ function Enable-TailscaleSsh {
       Start-Service -Name sshd
     }
 
-    $cfgPath = Join-Path $env:ProgramData "ssh\sshd_config"
-    if (Test-Path -LiteralPath $cfgPath) {
-      $raw = Get-Content -LiteralPath $cfgPath -Raw
+    if (Test-Path -LiteralPath $CfgPath) {
+      $raw = Get-Content -LiteralPath $CfgPath -Raw
       $patched = Disable-SshdConfigAdminTrap $raw
       if ($patched.Changed) {
-        $patched.Content | Set-Content -LiteralPath $cfgPath -Encoding UTF8
+        $patched.Content | Set-Content -LiteralPath $CfgPath -Encoding UTF8
+      }
+      if ((Set-HerdrBanner) -or $patched.Changed) {
         Restart-Service -Name sshd
       }
     }

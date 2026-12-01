@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, theme, props, closeOverlay, shared, setShared, window } from "herdr";
+import { hc, exec, home, readTextFile, writeTextFile, theme, props, closeOverlay, shared, setShared, window } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const shellArg = (target) => /^[a-z0-9_@%+=:,./-]+$/i.test(target) ? target : "'" + target.replace(/'/g, "'\\''") + "'";
@@ -44,15 +44,45 @@ async function parseConfig(text, hosts = [], depth = 0) {
   return hosts;
 }
 
-async function readTailscalePeers() {
+async function runTailscale(args) {
   const bins = window()?.platform === "macos"
     ? ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
     : ["tailscale"];
   let res = null;
   for (const bin of bins) {
-    res = await exec(bin, ["status", "--json"]).catch(() => null);
+    res = await exec(bin, args).catch(() => null);
     if (res && (res.code === 0 || res.stdout?.trim().startsWith("{"))) break;
   }
+  return res;
+}
+
+const sshBatch = (target, extra = []) => exec("ssh", [
+  "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=8", ...extra, target, "exit",
+]).catch((e) => ({ code: 255, stdout: "", stderr: String(e) }));
+
+// The Windows host's sshd shows `herdr-user=<name>` before login (tailscale-host sets it up).
+async function windowsHostUser(host) {
+  const r = await sshBatch(`herdr@${host}`, ["-o", "PreferredAuthentications=publickey"]);
+  return `${r.stderr}\n${r.stdout}`.match(/herdr-user=(\S+)/)?.[1] ?? null;
+}
+
+async function ownPublicKey() {
+  const dir = `${home()}/.ssh`;
+  const read = async () => {
+    for (const n of ["id_ed25519", "id_ecdsa", "id_rsa"]) {
+      const k = (await readTextFile(`${dir}/${n}.pub`).catch(() => null))?.trim();
+      if (k) return k;
+    }
+    return null;
+  };
+  const existing = await read();
+  if (existing) return existing;
+  await exec("ssh-keygen", ["-t", "ed25519", "-N", "", "-q", "-f", `${dir}/id_ed25519`]).catch(() => null);
+  return read();
+}
+
+async function readTailscalePeers() {
+  const res = await runTailscale(["status", "--json"]);
   if (!res) return { status: "missing", peers: [] };
   let data = null;
   try {
@@ -80,7 +110,7 @@ async function readTailscalePeers() {
       };
     })
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
-  return { status: "ok", peers };
+  return { status: "ok", peers, self: stripDot(data.Self?.DNSName).split(".")[0] || data.Self?.HostName || "herdr" };
 }
 
 export default class MachineAddTailscale extends View {
@@ -204,6 +234,8 @@ export default class MachineAddTailscale extends View {
         candidates: [target, machineName, ...this.peerCandidates(p)],
         name: p.name,
       }, cx);
+    } else if (/^windows$/i.test(p.os)) {
+      this.pairWindows(p, host, machineName, cx);
     } else {
       this.runAdd(p.key, {
         hcArgs: ["machine", "add", target, "--name", machineName, "--install", "--json"],
@@ -212,6 +244,55 @@ export default class MachineAddTailscale extends View {
         name: p.name,
       }, cx);
     }
+  }
+
+  // Windows has no Tailscale SSH: learn the account from the host's sshd banner, Taildrop our
+  // public key to it (its Herdr adds the key), then wait until key login works.
+  pairWindows(p, host, machineName, cx) {
+    const key = p.key;
+    if (this.state[key] === "adding") return;
+    this.state[key] = "adding";
+    cx.notify();
+    const fail = (text, command) => {
+      this.state[key] = text;
+      if (command) this.commands[key] = command;
+      cx.notify();
+    };
+    cx.spawn(async (cx) => {
+      const user = (await windowsHostUser(host)) || this.tsUser.trim();
+      if (!user) {
+        return fail(`${p.name} не сообщает имя пользователя. Откройте на нём Herdr → «Share this PC in Tailscale (SSH)» и нажмите «Включить».`);
+      }
+      const target = `${user}@${host}`;
+      const add = () => {
+        delete this.state[key];
+        this.runAdd(key, {
+          hcArgs: ["machine", "add", target, "--name", machineName, "--install", "--json"],
+          copyCmd: `hc machine add ${shellArg(target)} --name ${shellArg(machineName)} --install`,
+          candidates: [target, machineName, ...this.peerCandidates(p)],
+          name: p.name,
+        }, cx);
+      };
+      if ((await sshBatch(target)).code === 0) return add();
+
+      const pub = await ownPublicKey();
+      if (!pub) return fail("Не удалось создать SSH-ключ в ~/.ssh.", `ssh-keygen -t ed25519`);
+      const file = `${home()}/.ssh/herdr-ssh-${this.tailscale?.self || "herdr"}.pub`;
+      const old = await readTextFile(file).catch(() => null);
+      if (old?.trim() !== pub) await writeTextFile(file, `${pub}\n`, old);
+      const sent = await runTailscale(["file", "cp", file, `${p.ip || host}:`]);
+      if (sent?.code !== 0) {
+        const why = (sent?.stderr || sent?.stdout || "tailscale file cp failed").trim();
+        return window()?.platform === "linux"
+          ? fail(`Tailscale не дал отправить ключ (${why}). Один раз выполните в терминале команду ниже и нажмите ${p.name} ещё раз.`, "sudo tailscale set --operator=$USER")
+          : fail(`Не удалось отправить ключ на ${p.name}: ${why}`);
+      }
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => cx.timer.after(3000, r));
+        if ((await sshBatch(target)).code === 0) return add();
+      }
+      fail(`${p.name} не принял ключ за минуту. На нём должен быть запущен Herdr, а в «Share this PC» все пункты зелёные.`);
+    });
   }
 
   add(target, cx) {

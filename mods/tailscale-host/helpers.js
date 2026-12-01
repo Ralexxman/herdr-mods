@@ -136,13 +136,19 @@ export function computeHostReadiness(platform, ts, sys) {
         detail: trap ? "блокируется Match Group administrators" : "работает штатно",
       },
       {
+        id: "pair",
+        label: "Автоподключение других Herdr",
+        ok: Boolean(sys?.bannerOk),
+        detail: sys?.bannerOk ? "имя пользователя видно в Tailscale, ключи принимаются сами" : "нажмите «Включить», чтобы настроить",
+      },
+      {
         id: "hc",
         label: "herdr-core (hc) в PATH",
         ok: Boolean(sys?.hcAvailable),
         detail: sys?.hcAvailable ? "доступен" : "не найден в PATH",
       },
     ];
-    const ready = sshOk && fwOk && !trap && Boolean(sys?.hcAvailable);
+    const ready = sshOk && fwOk && !trap && Boolean(sys?.bannerOk) && Boolean(sys?.hcAvailable);
     const partial = installing || sys?.sshdInstalled || sys?.sshdRunning || fwOk;
     let level = "closed";
     if (ready) level = "ready";
