@@ -8,7 +8,8 @@
 - `mods/tailscale-host/` — диалог **Доступ к этому ПК в Tailscale** (`Share this PC in Tailscale (SSH)`): проверяет Tailscale, OpenSSH Server, Firewall и `hc`, в один клик открывает порт 22 только для подсетей Tailscale (`100.64.0.0/10`), убирает ловушку `Match Group administrators` в `sshd_config`, показывает реквизиты подключения для телефона и добавляет SSH-ключи в `~/.ssh/authorized_keys`.
 - `mods/workspace-chrome-tailscale/` — клон `workspace-chrome`, в котором кнопка **Add machine** в нижней части боковой панели открывает `machine-add-tailscale`. На Windows принимает SSH-ключи, присланные через Taildrop в `Downloads` (файлы `herdr-ssh-*.pub` без метки загрузки из интернета).
 - `mods/claude-limits/` — индикатор лимитов Claude Code (`~/.claude/statusline-last.json`) для строки состояния.
-- `layouts/main-limits.json` — раскладка окна с `claude-limits` и `workspace-chrome-tailscale`.
+- `mods/opencode-go-limits/` — индикатор лимитов OpenCode Go (5ч, неделя, месяц) из `https://opencode.ai/inference/go/v1/usage`. Токен берётся из входа OpenCode (`/connect`), который лежит в таблице `credential` файла `~/.local/share/opencode/opencode.db`; читается через `python`. Опрос раз в минуту.
+- `layouts/main-limits.json` — раскладка окна с `claude-limits`, `opencode-go-limits` и `workspace-chrome-tailscale`.
 
 ## Подключение машин друг к другу
 
@@ -111,5 +112,6 @@ sudo tailscale set --operator=$USER
    herdr-app check ~/.config/herdr-app/mods/machine-add-tailscale
    herdr-app check ~/.config/herdr-app/mods/workspace-chrome-tailscale
    herdr-app check ~/.config/herdr-app/mods/claude-limits
+   herdr-app check ~/.config/herdr-app/mods/opencode-go-limits
    ```
 3. Переключите раскладку на `main-limits` (`ctrl-shift-l`).
