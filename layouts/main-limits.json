@@ -175,7 +175,7 @@
               "id": "claude-limits",
               "type": "block",
               "size": {
-                "px": 450
+                "px": 405
               },
               "content": {
                 "mod": "claude-limits"
@@ -185,10 +185,20 @@
               "id": "opencode-go-limits",
               "type": "block",
               "size": {
-                "px": 640
+                "px": 572
               },
               "content": {
                 "mod": "opencode-go-limits"
+              }
+            },
+            {
+              "id": "agy-limits",
+              "type": "block",
+              "size": {
+                "px": 428
+              },
+              "content": {
+                "mod": "agy-limits"
               }
             }
           ]

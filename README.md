@@ -9,7 +9,8 @@
 - `mods/workspace-chrome-tailscale/` — клон `workspace-chrome`, в котором кнопка **Add machine** в нижней части боковой панели открывает `machine-add-tailscale`. На Windows принимает SSH-ключи, присланные через Taildrop в `Downloads` (файлы `herdr-ssh-*.pub` без метки загрузки из интернета).
 - `mods/claude-limits/` — индикатор лимитов Claude Code (`~/.claude/statusline-last.json`) для строки состояния.
 - `mods/opencode-go-limits/` — индикатор лимитов OpenCode Go (5ч, неделя, месяц) из `https://opencode.ai/inference/go/v1/usage`. Токен берётся из входа OpenCode (`/connect`), который лежит в таблице `credential` файла `~/.local/share/opencode/opencode.db`; читается через `python`. Опрос раз в минуту.
-- `layouts/main-limits.json` — раскладка окна с `claude-limits`, `opencode-go-limits` и `workspace-chrome-tailscale`.
+- `mods/agy-limits/` — индикатор лимитов agy (5ч, неделя; показывает израсходованное) из `agy usage --json`, опрос раз в 5 минут. Каждые 15 секунд через `python` сверяет вход agy (Windows Credential Manager, `gemini:antigravity`) с активным профилем aisw; если аккаунты разошлись, вместо цифр пишет об этом. Только Windows.
+- `layouts/main-limits.json` — раскладка окна с `claude-limits`, `opencode-go-limits`, `agy-limits` и `workspace-chrome-tailscale`.
 
 ## Подключение машин друг к другу
 

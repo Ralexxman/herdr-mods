@@ -60,8 +60,8 @@ export default class ClaudeLimits extends View {
     return root.child(div().text_color(t.foreground).font_semibold().child("Claude Code")).children(this.rows.map((r) =>
       h_flex().id(`lim-${r.key}`).gap(6).items_center()
         .child(div().text_color(t[r.tint]).child(r.label))
-        .child(div().w(56).h(5).rounded(3).bg(t.raised)
-          .child(div().h_full().rounded(3).bg(tone(r.pct)).w(Math.max(2, 0.56 * Math.min(r.pct, 100)))))
+        .child(div().w(32).h(5).rounded(3).bg(t.raised)
+          .child(div().h_full().rounded(3).bg(tone(r.pct)).w(Math.max(2, 0.32 * Math.min(r.pct, 100)))))
         .child(div().text_color(tone(r.pct)).font_semibold().child(`${r.pct}%`))
         .when(r.resetIn != null, (el) => el.child(div().text_color(t.dim).child(`↻ ${untilText(r.resetIn)}`)))));
   }
