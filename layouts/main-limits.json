@@ -79,7 +79,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "tabs"
+            "mod": "tabs-panels"
           },
           "size": {
             "px": 42
@@ -139,6 +139,20 @@
                       "type": "block",
                       "content": {
                         "mod": "changes"
+                      }
+                    },
+                    {
+                      "id": "pulls",
+                      "type": "block",
+                      "content": {
+                        "mod": "pull-requests"
+                      }
+                    },
+                    {
+                      "id": "issues",
+                      "type": "block",
+                      "content": {
+                        "mod": "issues"
                       }
                     }
                   ],
