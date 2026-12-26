@@ -172,33 +172,13 @@
               }
             },
             {
-              "id": "claude-limits",
+              "id": "ai-limits",
               "type": "block",
               "size": {
-                "px": 405
+                "px": 100
               },
               "content": {
-                "mod": "claude-limits"
-              }
-            },
-            {
-              "id": "opencode-go-limits",
-              "type": "block",
-              "size": {
-                "px": 572
-              },
-              "content": {
-                "mod": "opencode-go-limits"
-              }
-            },
-            {
-              "id": "agy-limits",
-              "type": "block",
-              "size": {
-                "px": 428
-              },
-              "content": {
-                "mod": "agy-limits"
+                "mod": "ai-limits"
               }
             }
           ]

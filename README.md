@@ -7,10 +7,11 @@
 - `mods/machine-add-tailscale/` — диалог **Add a machine** с автоматическим списком машин из `tailscale status --json`, поддержкой `tailscale ssh` (`--via`) и `--install`, а также хостами из `~/.ssh/config`. Windows-ПК без пароля: узнаёт имя пользователя из баннера sshd, отправляет свой SSH-ключ через Taildrop и ждёт, пока вход по ключу заработает. Для машин с Tailscale SSH сам подбирает имя пользователя (поле «SSH user», запомненное, первое слово имени хоста, своё), а если политика просит подтверждение (check), открывает страницу входа в браузере и продолжает после неё.
 - `mods/tailscale-host/` — диалог **Доступ к этому ПК в Tailscale** (`Share this PC in Tailscale (SSH)`): проверяет Tailscale, OpenSSH Server, Firewall и `hc`, в один клик открывает порт 22 только для подсетей Tailscale (`100.64.0.0/10`), убирает ловушку `Match Group administrators` в `sshd_config`, показывает реквизиты подключения для телефона и добавляет SSH-ключи в `~/.ssh/authorized_keys`.
 - `mods/workspace-chrome-tailscale/` — клон `workspace-chrome`, в котором кнопка **Add machine** в нижней части боковой панели открывает `machine-add-tailscale`. На Windows принимает SSH-ключи, присланные через Taildrop в `Downloads` (файлы `herdr-ssh-*.pub` без метки загрузки из интернета).
-- `mods/claude-limits/` — индикатор лимитов Claude Code (`~/.claude/statusline-last.json`) для строки состояния.
-- `mods/opencode-go-limits/` — индикатор лимитов OpenCode Go (5ч, неделя, месяц) из `https://opencode.ai/inference/go/v1/usage`. Токен берётся из входа OpenCode (`/connect`), который лежит в таблице `credential` файла `~/.local/share/opencode/opencode.db`; читается через `python`. Опрос раз в минуту.
-- `mods/agy-limits/` — индикатор лимитов agy (5ч, неделя; показывает израсходованное) из `agy usage --json`, опрос раз в 5 минут. Каждые 15 секунд через `python` сверяет вход agy (Windows Credential Manager, `gemini:antigravity`) с активным профилем aisw; если аккаунты разошлись, вместо цифр пишет об этом. Только Windows.
-- `layouts/main-limits.json` — раскладка окна с `claude-limits`, `opencode-go-limits`, `agy-limits` и `workspace-chrome-tailscale`.
+- `mods/ai-limits/` — кнопка «Лимиты» в правом нижнем углу; при наведении показывает карточку с израсходованными лимитами всех ИИ-подписок:
+  - Claude Code: `~/.claude/statusline-last.json`, опрос раз в 15 секунд.
+  - OpenCode Go (5 часов, неделя, месяц): `https://opencode.ai/inference/go/v1/usage`, раз в минуту. Токен берётся из входа OpenCode (`/connect`), который лежит в таблице `credential` файла `~/.local/share/opencode/opencode.db`; читается через `python`.
+  - Antigravity (5 часов, неделя): `agy usage --json`, раз в 5 минут. Каждые 15 секунд через `python` сверяет вход agy (Windows Credential Manager, `gemini:antigravity`) с активным профилем aisw; если аккаунты разошлись, вместо цифр пишет об этом. Только Windows.
+- `layouts/main-limits.json` — раскладка окна с `ai-limits` и `workspace-chrome-tailscale`.
 
 ## Подключение машин друг к другу
 
@@ -112,7 +113,6 @@ sudo tailscale set --operator=$USER
    ```sh
    herdr-app check ~/.config/herdr-app/mods/machine-add-tailscale
    herdr-app check ~/.config/herdr-app/mods/workspace-chrome-tailscale
-   herdr-app check ~/.config/herdr-app/mods/claude-limits
-   herdr-app check ~/.config/herdr-app/mods/opencode-go-limits
+   herdr-app check ~/.config/herdr-app/mods/ai-limits
    ```
 3. Переключите раскладку на `main-limits` (`ctrl-shift-l`).
