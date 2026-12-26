@@ -15,7 +15,8 @@ class Credential(ctypes.Structure):
 def live_secret():
     advapi = ctypes.WinDLL("advapi32")
     found = ctypes.POINTER(Credential)()
-    if not advapi.CredReadW("gemini:antigravity", 1, 0, ctypes.byref(found)):
+    # agy 1.6.4 keeps its login in the -unified entry, older versions in the plain one.
+    if not any(advapi.CredReadW(t, 1, 0, ctypes.byref(found)) for t in ("gemini:antigravity-unified", "gemini:antigravity")):
         return "{}"
     try:
         return ctypes.string_at(found.contents.Blob, found.contents.BlobSize).decode("utf-8")

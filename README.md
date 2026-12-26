@@ -10,7 +10,7 @@
 - `mods/ai-limits/` — кнопка «Лимиты» в правом нижнем углу; при наведении показывает карточку с израсходованными лимитами всех ИИ-подписок:
   - Claude Code: `~/.claude/statusline-last.json`, опрос раз в 15 секунд.
   - OpenCode Go (5 часов, неделя, месяц): `https://opencode.ai/inference/go/v1/usage`, раз в минуту. Токен берётся из входа OpenCode (`/connect`), который лежит в таблице `credential` файла `~/.local/share/opencode/opencode.db`; читается через `python`.
-  - Antigravity (5 часов, неделя): `agy usage --json`, раз в 5 минут. Каждые 15 секунд через `python` сверяет вход agy (Windows Credential Manager, `gemini:antigravity`) с активным профилем aisw; если аккаунты разошлись, вместо цифр пишет об этом. Только Windows.
+  - Antigravity (5 часов, неделя): `agy usage --json`, раз в 5 минут. Каждые 15 секунд через `python` сверяет вход agy (Windows Credential Manager, `gemini:antigravity-unified`, в старых версиях agy `gemini:antigravity`) с активным профилем aisw; если аккаунты разошлись, вместо цифр пишет об этом. Только Windows.
 - `layouts/main-limits.json` — раскладка окна с `ai-limits` и `workspace-chrome-tailscale`.
 
 ## Подключение машин друг к другу
